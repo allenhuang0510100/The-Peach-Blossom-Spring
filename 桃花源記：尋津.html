@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>桃花源記：尋津</title>
+<meta name="claude:search" content="以陶淵明《桃花源記》為題的 3D 探索遊戲。划船沿溪而行，穿過山洞，拜訪村人，留下記號後再度尋找桃花源。畫面是低多邊形山水與直書卷軸文字。">
+<link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;--paper:#eee6d2;--ink:#23302c;--seal:#a8323f;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--paper:#23302c;--ink:#eee6d2;--seal:#e07a86}}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:var(--paper);color:var(--ink);font-family:"LXGW WenKai TC","Noto Serif TC",serif;user-select:none;-webkit-user-select:none}
+canvas{display:block;position:fixed;inset:0}
+.p{position:fixed;background:var(--paper);border-block:4px solid var(--seal);padding:12px;z-index:2}
+#scroll{right:12px;top:calc(12px + env(safe-area-inset-top,0px));writing-mode:vertical-rl;height:min(46vh,340px);max-width:60vw;font-size:19px;line-height:1.7;overflow-x:auto}
+#goal{left:12px;top:calc(12px + env(safe-area-inset-top,0px));max-width:32vw;font-size:15px}
+button{font:inherit;font-size:20px;background:var(--paper);color:var(--ink);border:2px solid var(--ink);border-radius:6px;touch-action:none;cursor:pointer}
+#pad{position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(3,56px);grid-auto-rows:52px;gap:4px;z-index:2}
+#act{position:fixed;right:16px;bottom:calc(30px + env(safe-area-inset-bottom,0px));padding:16px 22px;z-index:2;background:var(--seal);color:var(--paper);border:0}
+</style>
+</head>
+<body>
+<div id="goal" class="p"></div>
+<div id="scroll" class="p"></div>
+<div id="pad"><span></span><button data-k="w" aria-label="前">▲</button><span></span><button data-k="a" aria-label="左">◀</button><button data-k="s" aria-label="後">▼</button><button data-k="d" aria-label="右">▶</button></div>
+<button id="act" hidden></button>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),T=THREE;
+const R=new T.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));document.body.appendChild(R.domElement);
+const S=new T.Scene(),C=new T.PerspectiveCamera(60,1,.1,300);
+const sky=new T.Color(0xbcd4d0);S.background=sky;S.fog=new T.Fog(sky,25,110);
+function size(){R.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix()}
+addEventListener('resize',size);size();
+S.add(new T.HemisphereLight(0xfff4e8,0x55705a,.9));
+const sun=new T.DirectionalLight(0xffe0c0,.5);sun.position.set(20,40,10);S.add(sun);
+const M=c=>new T.MeshLambertMaterial({color:c,flatShading:true});
+function mesh(g,c,x,y,z,p=S){const m=new T.Mesh(g,M(c));m.position.set(x,y,z);p.add(m);return m}
+const box=(w,h,d,c,x,y,z,p)=>mesh(new T.BoxGeometry(w,h,d),c,x,y,z,p);
+const cyl=(a,b,h,n,c,x,y,z,p)=>mesh(new T.CylinderGeometry(a,b,h,n),c,x,y,z,p);
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const ball=(r,c,x,y,z,p)=>mesh(new T.IcosahedronGeometry(r,0),c,x,y,z,p);
+const grp=(x,z,p=S)=>{const g=new T.Group();g.position.set(x,0,z);p.add(g);return g};
+box(120,1,340,0x7fa36a,0,-.65,-100);box(12,.1,146,0x5fa0a8,0,-.1,-54);
+// 固體：圓形與矩形碰撞
+const solids=[],circ=(x,z,r)=>solids.push({x,z,r}),rect=(x,z,w,d)=>solids.push({x,z,w,d});
+function push(p,r,skip){for(const o of solids.concat(actors)){if(o===skip||o.position===p)continue;const q=o.position||o,dx=p.x-q.x,dz=p.z-q.z;
+ if(o.w){const ex=o.w/2+r-Math.abs(dx),ez=o.d/2+r-Math.abs(dz);if(ex>0&&ez>0){if(ex<ez)p.x+=ex*(Math.sign(dx)||1);else p.z+=ez*(Math.sign(dz)||1)}}
+ else{const m=(o.position?.45:o.r)+r,d=Math.hypot(dx,dz);if(d<m){const k=d?(m-d)/d:0;p.x+=dx*k;p.z+=d?dz*k:m}}}}
+const actors=[];
+// 芳草鮮美、落英
+function field(n,g,c,f){const m=new T.InstancedMesh(g,M(c),n),o=new T.Object3D();for(let i=0;i<n;i++){f(o);o.updateMatrix();m.setMatrixAt(i,o.matrix)}S.add(m)}
+const side=()=>Math.random()<.5?-1:1;
+field(1400,new T.ConeGeometry(.08,.5,3),0x8fbf5a,o=>o.position.set(side()*rnd(6.2,20),.1,rnd(-130,20)));
+field(900,new T.CircleGeometry(.1,5).rotateX(-1.57),0xf5a9bc,o=>o.position.set(side()*rnd(4,14),-.02,rnd(-125,10)));
+// 桃樹：分枝與花簇
+function peach(x,z){const g=grp(x,z),h=rnd(1.6,2.2);cyl(.18,.34,h,6,0x5b4034,0,h/2,0,g);
+ for(let i=0;i<4;i++){const a=i*1.57+rnd(0,1),b=cyl(.07,.14,1.6,5,0x5b4034,Math.cos(a)*.45,h+.45,Math.sin(a)*.45,g);b.rotation.set(Math.sin(a)*.7,0,-Math.cos(a)*.7);
+  for(let j=0;j<3;j++)ball(rnd(.4,.75),[0xf29bb2,0xf7bccb,0xe9849f][j],Math.cos(a)*rnd(.6,1.5),h+rnd(.8,1.7),Math.sin(a)*rnd(.6,1.5),g)}}
+for(let z=8;z>-126;z-=4.5)for(const s of[-1,1]){peach(s*rnd(7.5,9),z+rnd(-1,1));peach(s*rnd(12,17),z+2)}
+// 山、洞：初極狹，出口漸寬
+const half=z=>.8+T.MathUtils.clamp((-140-z)/30,0,1)*1.8;
+for(let i=0;i<15;i++){const z=-141-i*2,w=half(z);for(const s of[-1,1])box(18,rnd(10,13),2.05,i%2?0x64766a:0x6d7d70,s*(w+9),5,z);box(w*2+.2,7,2.05,0x55665a,0,7,z)}
+for(const s of[-1,1])for(let i=0;i<14;i++){const h=rnd(10,24);mesh(new T.ConeGeometry(rnd(4,8),h,7),i%2?0x4f6a55:0x60785f,s*(16+i*3),h/2+rnd(0,5),rnd(-166,-148));const bx=s*rnd(5,20);ball(1.4,0x6d7d70,bx,.5,-138.6);circ(bx,-138.6,1.3)}
+const seal=grp(0,-140);for(let i=0;i<9;i++)ball(rnd(1,1.5),0x64766a,(i%3-1)*.9,(i/3|0)*1.4+.5,0,seal);
+// 屋舍儼然
+function house(x,z){const g=grp(x,z);rect(x,z,6.4,5.4);box(6.4,.4,5.4,0x8d8d82,0,.2,0,g);box(5.6,2.6,4.4,0xe8dcc0,0,1.7,0,g);
+ const sh=new T.Shape([new T.Vector2(-3.7,0),new T.Vector2(0,2),new T.Vector2(3.7,0)]);mesh(new T.ExtrudeGeometry(sh,{depth:5.6,bevelEnabled:false}),0xb08d4f,0,3,-2.8,g);
+ box(.3,.25,5.8,0x5b4034,0,5,0,g);box(1.1,1.9,.1,0x5b4034,0,1.35,2.23,g);
+ for(const s of[-1,1]){box(1,.8,.1,0x6b4a32,s*1.8,1.9,2.23,g);cyl(.13,.13,2.6,6,0x7a3b2e,s*2.8,1.7,2.5,g)}}
+[[-14,-188],[14,-187],[-15,-222],[15,-226],[-8,-245],[9,-247]].forEach(a=>house(...a));
+// 阡陌、良田、美池、桑竹
+box(2.4,.06,82,0xc2a878,0,-.12,-212);for(const z of[-192,-214,-238])box(40,.06,1.2,0xc2a878,0,-.11,z);
+field(360,new T.ConeGeometry(.14,.8,4),0xd8b65a,o=>{const i=Math.random()*360|0;o.position.set(-22+(i%18)*.8,.3,-196-(i/18|0)*.75)});rect(-15.2,-203,14.4,15);
+cyl(6,6,.12,24,0x5fa0a8,13,-.08,-204);circ(13,-204,6.4);for(let i=0;i<22;i++)ball(rnd(.3,.6),0x9a9a8c,13+Math.cos(i/3.5)*6.2,0,-204+Math.sin(i/3.5)*6.2);
+for(let i=0;i<70;i++){const x=side()*rnd(21,30),z=rnd(-255,-175);if(i%3){const h=rnd(4,7);cyl(.1,.13,h,5,0x6f9a50,x,h/2,z);for(let j=0;j<4;j++)mesh(new T.ConeGeometry(.5,1,4),0x5e8c4a,x+rnd(-.5,.5),h-j*.6,z)}else{cyl(.2,.3,2,6,0x5b4034,x,1,z);circ(x,z,.5);ball(1.6,0x3f7a44,x,2.8,z)}}
+// 人物：黃髮垂髫
+function person(c,x,z,o={}){const g=grp(x,z);for(const s of[-1,1]){box(.2,.5,.25,0x2f2a28,s*.18,.25,0,g);const a=cyl(.09,.17,.85,6,c,s*.46,1.12,0,g);a.rotation.z=s*.35;ball(.1,0xe8c4a0,s*.61,.72,0,g)}
+ cyl(.26,.52,1.15,8,c,0,.98,0,g);cyl(.34,.36,.14,8,0x2f2a28,0,1.05,0,g);ball(.3,0xe8c4a0,0,1.82,0,g);ball(.29,o.old?0xd9d9d2:0x25201e,0,1.96,-.07,g);ball(.13,o.old?0xd9d9d2:0x25201e,0,2.24,-.05,g);
+ if(o.old){const b=mesh(new T.ConeGeometry(.16,.5,5),0xd9d9d2,0,1.52,.27,g);b.rotation.x=Math.PI}if(o.hat)cyl(0,.6,.3,10,0xc9a864,0,2.22,0,g);if(o.kid)g.scale.setScalar(.65);return g}
+function animal(c,x,z,dog){const g=grp(x,z),leg=dog?.5:.3,y=leg+(dog?.22:.2);
+ ball(dog?.34:.28,c,0,y,0,g).scale.set(.85,.85,1.5);
+ for(const a of[-1,1])for(const b of(dog?[-1,1]:[0]))cyl(.05,.05,leg+.12,5,dog?c:0xd89a30,a*.15,(leg+.12)/2,b*.28,g);
+ const n=cyl(.09,.13,.42,6,c,0,y+.2,.4,g);n.rotation.x=.6;const hy=y+.4,hz=.55;ball(dog?.22:.15,c,0,hy,hz,g);
+ if(dog){box(.16,.13,.22,c,0,hy-.05,hz+.22,g);for(const a of[-1,1])mesh(new T.ConeGeometry(.08,.2,4),0x5b4034,a*.13,hy+.2,hz,g)}
+ else{mesh(new T.ConeGeometry(.06,.18,4),0xd89a30,0,hy,hz+.2,g).rotation.x=1.57;box(.05,.12,.16,0xc03040,0,hy+.16,hz,g)}
+ const tl=cyl(.02,dog?.07:.14,.45,5,c,0,y+.18,-.48,g);tl.rotation.x=-.8;actors.push(g);return g}
+const beasts=[[-5,-200,1],[7,-228,1],[-10,-192],[-9,-193],[5,-189],[6,-218]].map(([x,z,d])=>animal(d?0x9a6b42:0xf1e7d0,x,z,d));
+const elder=person(0x8a5a4a,0,-184,{old:1});
+const crowd=[[0x4a6a8a,-10,-204],[0x7a7a4a,8,-212],[0x8a6a8a,-6,-230],[0xb05a4a,4,-198,{kid:1}],[0x4a8a7a,-3,-236,{kid:1}],[0x6a5a4a,-6,-205,{hat:1}],[0x5a6a5a,-5,-209,{hat:1}]].map(a=>person(...a));
+const homes=crowd.map(g=>g.position.clone());
+rect(-6,-191,3,1.8);box(3,.2,1.8,0x6b4a32,-6,.9,-191);for(let i=0;i<4;i++){box(.15,.8,.15,0x5b4034,-7.3+(i%2)*2.6,.4,-191.7+(i>>1)*1.4);cyl(.18,.1,.2,8,0xf1e7d0,-7+i*.65,1.1,-191)}
+// 郡下：太守府
+box(16,.6,8,0x8d8d82,0,.2,31);house(0,31);box(12,.5,7,0x8a6444,0,.3,22.5);for(const s of[-1,1]){house(s*13,30);cyl(.3,.3,5,8,0xa8323f,s*5,2.5,27)}
+const chief=person(0xa8323f,0,21,{old:1});chief.position.y=.55;box(.9,.25,.3,0x25201e,0,2.3,0,chief);
+function boatAt(){const g=grp(0,4);const h=cyl(1,.6,4,6,0x6b4a32,0,.15,0,g);h.rotation.x=Math.PI/2;h.scale.z=.45;box(1.5,.1,3.4,0x8a6444,0,.55,0,g);
+ const a=mesh(new T.CylinderGeometry(.8,.8,1.3,8,1,true,-1.57,3.14),0xc9a864,0,.7,1,g);a.rotation.x=-Math.PI/2;a.material.side=2;const o=box(.1,.1,3,0x5b4034,1,.7,-.6,g);o.rotation.x=.3;return g}
+actors.push(elder,chief,...crowd);
+const boat=boatAt(),boat2=boatAt();person(0x354a6a,0,0,{hat:1}).position.set(0,.5,0);boat2.add(S.children[S.children.length-1]);
+const me=person(0x3f4f48,0,4,{hat:1});
+const ring=mesh(new T.TorusGeometry(1,.09,6,24),0xffd35a,0,.1,0);ring.rotation.x=Math.PI/2;
+const mark=mesh(new T.ConeGeometry(.45,.9,4),0xffd35a,0,4,0);mark.rotation.x=Math.PI;
+const arrow=grp(0,0),tip=mesh(new T.ConeGeometry(.35,.9,3),0xffd35a,0,0,1.5,arrow);tip.rotation.x=1.57;
+const cv=document.createElement('canvas');cv.width=512;cv.height=128;const cx=cv.getContext('2d'),tex=new T.CanvasTexture(cv);
+const bubble=new T.Sprite(new T.SpriteMaterial({map:tex,depthTest:false}));bubble.scale.set(6,1.5,1);S.add(bubble);let talk=0,who=null;
+function speak(g,text){who=g;talk=4;cx.clearRect(0,0,512,128);cx.fillStyle='#fffaf0';cx.fillRect(4,4,504,120);cx.strokeStyle='#a8323f';cx.lineWidth=8;cx.strokeRect(4,4,504,120);cx.fillStyle='#23302c';cx.font='52px "LXGW WenKai TC",serif';cx.textAlign='center';cx.textBaseline='middle';cx.fillText(text,256,66,480);tex.needsUpdate=true}
+const lines=[[elder,'客從何處來？'],[elder,'請到寒舍用飯'],[crowd[0],'快來看遠客！'],[crowd[1],'先世避秦至此'],[crowd[2],'今是何世？'],[crowd[0],'也到我家坐坐'],[elder,'不足為外人道也']];
+const N=600,P=new Float32Array(N*3);for(let i=0;i<N;i++)P.set([rnd(-18,18),rnd(0,8),rnd(-130,10)],i*3);
+const pg=new T.BufferGeometry();pg.setAttribute('position',new T.BufferAttribute(P,3));S.add(new T.Points(pg,new T.PointsMaterial({color:0xffb7c5,size:.18})));
+let stage,step,marks=[],keys={},near=null,t=0;
+const say=(a,g)=>{$('scroll').textContent=a;$('scroll').scrollLeft=0;if(g!==undefined)$('goal').textContent=g};
+// 村中情節，依原文次序
+const steps=[
+ [0,-184,'相見','見漁人，乃大驚，問所從來。具答之。便要還家，設酒殺雞作食。','到屋旁酒桌入席'],
+ [-6,-188.5,'入席','村中聞有此人，咸來問訊。','聽村人說話'],
+ [-6,-188.5,'聽村人自述','自云先世避秦時亂，率妻子邑人來此絕境，不復出焉，遂與外人間隔。','回答村人的提問'],
+ [-6,-188.5,'問今是何世','問今是何世，乃不知有漢，無論魏晉。此人一一為具言所聞，皆歎惋。','到池塘北側人家作客'],
+ [14,-182,'作客','餘人各復延至其家，皆出酒食。','到西北方人家作客'],
+ [-15,-217,'再作客','停數日，辭去。','回村口向老翁道別'],
+ [0,-180,'道別','此中人語云：「不足為外人道也。」','穿過山洞，回到船上']];
+function start(){talk=0;stage=0;step=0;marks.forEach(m=>S.remove(m));marks=[];seal.visible=false;boat2.visible=false;me.position.set(0,.6,4);boat.position.set(0,0,4);boat2.position.set(0,0,12);elder.position.set(0,0,-184);crowd.forEach((c,i)=>c.position.copy(homes[i]));
+ say('晉太元中，武陵人捕魚為業。緣溪行，忘路之遠近。','乘舟沿溪前行（WASD、方向鍵或左下按鈕）')}
+function act(){if(!near)return;
+ if(stage==2){speak(...lines[step]);const a=steps[step++];say(a[3],a[4]);if(step==5)crowd[0].position.set(11,0,-182);if(step==6){crowd[0].position.set(-12,0,-217);elder.position.set(2.5,0,-180)}if(step==steps.length)stage=3}
+ else if(stage==4){const g=grp(me.position.x<0?-6.8:6.8,me.position.z);cyl(.1,.1,2.4,6,0x5b4034,0,1.2,0,g);box(1,.7,.08,0xc03040,.5,2,0,g);marks.push(g);say('便扶向路，處處誌之。',`記號 ${marks.length}／3${marks.length<3?'':'，划回郡下見太守'}`)}
+ else if(stage==5){stage=6;boat2.visible=true;marks.forEach(m=>m.visible=false);seal.visible=true;me.position.set(0,.6,4);boat2.position.set(0,0,12);say('及郡下，詣太守，說如此。太守即遣人隨其往，尋向所誌。','帶官差再往上游尋找')}
+ else if(stage==7){stage=8;say('南陽劉子驥，高尚士也，聞之，欣然規往。未果，尋病終，後遂無問津者。','全篇終')}
+ else start()}
+$('act').onclick=act;
+const key=(e,v)=>{const k=e.key.toLowerCase();keys[{arrowup:'w',arrowdown:'s',arrowleft:'a',arrowright:'d'}[k]||k]=v;if(k.startsWith('arrow'))e.preventDefault();if(v&&k=='e'&&!e.repeat)act()};
+addEventListener('keydown',e=>key(e,1));addEventListener('keyup',e=>key(e,0));addEventListener('blur',()=>keys={});
+for(const b of document.querySelectorAll('#pad button')){b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys[b.dataset.k]=1};b.onpointerup=b.onpointercancel=()=>keys[b.dataset.k]=0}
+const clock=new T.Clock(),want=new T.Vector3(),look=new T.Vector3(0,1,-5);
+function walk(g,x,z,dt){const dx=x-g.position.x,dz=z-g.position.z,d=Math.hypot(dx,dz);if(d>.2){const v=Math.min(d,5*dt)/d;g.position.x+=dx*v;g.position.z+=dz*v;if(actors.includes(g))push(g.position,.45,g);g.rotation.y=Math.atan2(dx,dz)}}
+function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05),p=me.position;t+=dt;
+ const sail=stage==0||stage>=4,dir=stage>=3&&stage<=5?-1:1,v=(sail?11:8)*dt;
+ const mx=((keys.d||0)-(keys.a||0))*dir,mz=((keys.s||0)-(keys.w||0))*dir;
+ let x=p.x+mx*v,z=p.z+mz*v;
+ if(sail){x=T.MathUtils.clamp(x,-4.5,4.5);z=T.MathUtils.clamp(z,-124,17)}
+ else{const q=new T.Vector3(x,0,z);push(q,.45);x=T.MathUtils.clamp(q.x,-20,20);z=T.MathUtils.clamp(q.z,-252,-128);if(z<-139&&z>-171){const w=half(z)-.4;if(Math.abs(p.x)<half(p.z))x=T.MathUtils.clamp(x,-w,w);else z=p.z}}
+ p.set(x,sail?.6:0,z);if(mx||mz)me.rotation.y=Math.atan2(mx,mz);
+ if(sail){boat.position.set(x,Math.sin(t*2)*.05,z);boat.rotation.y=dir>0?0:Math.PI}
+ if(boat2.visible){walk(boat2,x,Math.min(z+7,16),dt);boat2.rotation.y=0}
+ if(stage==0){if(z<-30&&z>-35)say('忽逢桃花林，夾岸數百步，中無雜樹，芳草鮮美，落英繽紛，漁人甚異之。');if(z<-75&&z>-80)say('復前行，欲窮其林。');
+  if(z<=-123){stage=1;p.set(0,0,-130);say('林盡水源，便得一山，山有小口，彷彿若有光。便舍船，從口入。初極狹，才通人。','下船走進山洞')}}
+ if(stage==1){if(z<-156&&z>-160)say('復行數十步，豁然開朗。');if(z<-173){stage=2;say('土地平曠，屋舍儼然，有良田美池桑竹之屬。阡陌交通，雞犬相聞。其中往來種作，男女衣著，悉如外人。黃髮垂髫，並怡然自樂。','走近老翁（金色圓環）')}}
+ if(stage==3&&z>-129){stage=4;p.set(0,.6,-120);say('既出，得其船，便扶向路，處處誌之。','划船返航，沿途插 3 個記號')}
+ if(stage==4&&marks.length==3&&z>12){stage=5;say('及郡下。','靠近太守')}
+ if(stage==6&&z<=-118){stage=7;say('遂迷，不復得路。','')}
+ if(stage==2){if(step>0)walk(elder,step<5?-3:step<6?0:2.5,step<5?-189:-180,dt);if(step>1)crowd.slice(step>4?1:0,5).forEach(c=>{const i=crowd.indexOf(c);walk(c,[-8.8,-8.2,-6,-3.8,-3.2][i],[-191,-193.3,-194,-193.3,-191][i],dt)})}
+ else crowd.slice(0,5).forEach((c,i)=>walk(c,homes[i].x+Math.sin(t*.4+i)*2,homes[i].z,dt));
+ beasts.forEach((b,i)=>{b.rotation.y=Math.sin(t*.3+i*2)*3;b.position.y=Math.max(0,Math.sin(t*3+i))*.08});
+ let label='';ring.visible=false;
+ if(stage==2){const a=steps[step];ring.visible=true;ring.position.set(a[0],.1,a[1]);ring.scale.setScalar(1+Math.sin(t*4)*.1);if(Math.hypot(p.x-a[0],p.z-a[1])<4)label=a[2]}
+ if(stage==4&&marks.length<3&&marks.every(m=>Math.abs(m.position.z-p.z)>30))label='插記號';
+ if(stage==5&&p.distanceTo(chief.position)<6)label='稟告太守';
+ if(stage==7)label='後記';if(stage==8)label='重遊';
+ near=label;$('act').hidden=!label;$('act').textContent=label+(stage==2?` ${step+1}／7`:'')+' (E)';
+ let goal=stage==1?[0,-175]:stage==2?steps[step]:stage==3?[0,-128]:stage==4?[0,marks.length<3?null:14]:stage==5?[0,21]:stage==6?[0,-120]:stage==0?[0,-124]:null;
+ if(goal&&goal[1]===null)goal=null;
+ if(stage==1&&p.z>-140)goal=[0,-141];if(stage==3&&p.z<-172)goal=[0,-169];
+ mark.visible=arrow.visible=!!goal;if(goal){const dx=goal[0]-p.x,dz=goal[1]-p.z;mark.position.set(goal[0],4+Math.sin(t*4)*.3,goal[1]);mark.rotation.y=t*2;arrow.position.set(p.x,p.y+.25,p.z);arrow.rotation.y=Math.atan2(dx,dz);if(Math.hypot(dx,dz)<3)arrow.visible=false}
+ talk-=dt;bubble.visible=talk>0;if(who){who.position.y=talk>3?Math.abs(Math.sin(t*10))*.4:0;bubble.position.set(who.position.x,3.6,who.position.z);if(talk>0)who.rotation.y=Math.atan2(p.x-who.position.x,p.z-who.position.z)}
+ const cave=!sail&&p.z<-139&&p.z>-171;
+ sky.lerp(new T.Color(cave?0x0d1110:stage>=7?0x9aa4a4:!sail&&p.z<-171?0xf2e2b8:0xbcd4d0),dt*3);S.fog.color.copy(sky);S.fog.near=stage>=7?8:25;S.fog.far=stage>=7?45:110;
+ for(let i=0;i<N;i++){P[i*3+1]-=dt*.7;P[i*3]+=Math.sin(t+i)*dt*.4;if(P[i*3+1]<0)P[i*3+1]=8}pg.attributes.position.needsUpdate=true;
+ want.set(cave?0:p.x*.8,cave?3:6,p.z+(cave?4:10)*dir);C.position.lerp(want,cave?.2:.08);look.lerp(want.set(cave?0:p.x,1.5,p.z-5*dir),.1);C.lookAt(look);R.render(S,C)}
+start();C.position.set(0,6,14);loop();
+</script>
+</body>
+</html>
